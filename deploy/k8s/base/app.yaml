@@ -1,0 +1,117 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: pleinmalin-config
+  labels:
+    app: pleinmalin
+    component: app
+data:
+  ADDR: ":8080"
+  SYNC_ON_START: "true"
+  SYNC_INTERVAL: "15m"
+  SYNC_BATCH_SIZE: "400"
+  REQUEST_TIMEOUT: "20s"
+  SHUTDOWN_TIMEOUT: "15s"
+  ALLOWED_ORIGINS: "http://localhost:5173,http://localhost:8080"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pleinmalin
+  labels:
+    app: pleinmalin
+    component: app
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: pleinmalin
+      component: app
+  template:
+    metadata:
+      labels:
+        app: pleinmalin
+        component: app
+    spec:
+      initContainers:
+        - name: wait-for-postgres
+          image: postgres:16-alpine
+          imagePullPolicy: IfNotPresent
+          command:
+            - sh
+            - -c
+            - >-
+              until pg_isready -h pleinmalin-db -p 5432
+              -U "$POSTGRES_USER" -d "$POSTGRES_DB"; do
+              echo "waiting for pleinmalin-db"; sleep 2; done
+          env:
+            - name: POSTGRES_USER
+              valueFrom:
+                secretKeyRef:
+                  name: pleinmalin-db
+                  key: POSTGRES_USER
+            - name: POSTGRES_DB
+              valueFrom:
+                secretKeyRef:
+                  name: pleinmalin-db
+                  key: POSTGRES_DB
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              cpu: 100m
+              memory: 64Mi
+      containers:
+        - name: pleinmalin
+          # Skaffold rewrites this image with the freshly built tag.
+          image: pleinmalin
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+          envFrom:
+            - configMapRef:
+                name: pleinmalin-config
+          env:
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: pleinmalin-db
+                  key: DATABASE_URL
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 1000m
+              memory: 512Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: pleinmalin
+  labels:
+    app: pleinmalin
+    component: app
+spec:
+  type: ClusterIP
+  selector:
+    app: pleinmalin
+    component: app
+  ports:
+    - name: http
+      port: 80
+      targetPort: http

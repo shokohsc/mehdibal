@@ -1,0 +1,8 @@
+# Default overlay used by Skaffold. Add cluster-specific patches here
+# (resources, storage class, ingress, CORS origins, ...). Keeping them in an
+# overlay means `base/` stays reusable.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: pleinmalin
+resources:
+  - ../../base

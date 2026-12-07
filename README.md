@@ -54,6 +54,66 @@ Open <http://localhost:8080>. The first start downloads the full open-data
 export (around 20 MB) and ingests it into PostgreSQL; this takes a few seconds.
 Later starts refresh the catalog every 15 minutes.
 
+## Kubernetes with Skaffold
+
+The Kubernetes manifests live in `deploy/k8s/` and are rendered with Kustomize.
+`base/` holds the namespace, the PostgreSQL StatefulSet (1 GiB PVC) and the
+PleinMalin Deployment + Service; `overlays/local/` is the default overlay used
+by Skaffold. `skaffold.yaml` builds the root `Dockerfile`, renders the overlay
+and deploys into the `pleinmalin` namespace.
+
+`skaffold dev` activates the `dev` profile: it builds `Dockerfile.dev`, syncs
+Go and Vue sources into the pod, and lets `air` recompile the server while Vite
+rebuilds the SPA on every change. `skaffold run` builds the production image
+from `Dockerfile` and deploys it. Changes to `go.mod`/`go.sum` or
+`web/package.json`/`web/package-lock.json` still require a `skaffold dev`
+reload.
+
+Requirements: a Kubernetes cluster, `kubectl`, `skaffold`, and Docker.
+
+Local clusters (kind, minikube, Docker Desktop) need no registry — Skaffold
+loads the image straight into the cluster:
+
+```bash
+skaffold dev       # or: make skaffold-dev
+skaffold run       # one-shot build + deploy
+skaffold delete    # remove the deployment
+```
+
+Remote clusters must pull the image from a registry, so pass your registry
+prefix with `--default-repo`:
+
+```bash
+skaffold dev --default-repo=registry.example.com/my-project
+skaffold run --default-repo=registry.example.com/my-project
+# equivalent:
+make skaffold-dev SKAFFOLD_ARGS=--default-repo=registry.example.com/my-project
+```
+
+CI publishes the image to GHCR as `ghcr.io/<github-owner>/pleinmalin` on pushes
+to the default branch and on tags (PRs only build it). To deploy that image
+without Skaffold, edit the owner and tag in
+`deploy/k8s/overlays/ghcr/kustomization.yaml`, then:
+
+```bash
+kubectl apply -k deploy/k8s/overlays/ghcr   # or: make k8s-deploy-ghcr
+```
+
+Notes:
+
+- The default database credentials (`pleinmalin`/`pleinmalin`) are for local
+  development. On a shared cluster, replace the `pleinmalin-db` Secret in
+  `deploy/k8s/base/postgres.yaml` with a real secret and update `DATABASE_URL`.
+- Data is stored on a `1Gi` PVC using the cluster's default StorageClass; set
+  `storageClassName` in `deploy/k8s/base/postgres.yaml` if needed.
+- The namespace name is fixed, so port-forwarding works with the committed
+  config. Use `kubectl -n pleinmalin ...` for inspection.
+- External access is optional: copy and edit `deploy/k8s/ingress.example.yaml`,
+  or add a Gateway API `HTTPRoute` pointing at the `pleinmalin` Service.
+- Without Skaffold, use `kubectl apply -k deploy/k8s/overlays/ghcr`
+  (`make k8s-deploy-ghcr`) so the Deployment uses the published image; the
+  `local` overlay keeps the `pleinmalin` placeholder that Skaffold rewrites.
+
 ## Local development
 
 Requirements: Go 1.25+, Node.js 22.12+ (see `.nvmrc`) and PostgreSQL 16+.

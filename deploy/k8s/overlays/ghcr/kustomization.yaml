@@ -1,0 +1,15 @@
+# Deploy the image published by CI to GHCR without Skaffold.
+#
+#   - replace `change-me` with your GitHub owner/org (lowercase)
+#   - set newTag to the tag you want (sha-<commit>, a git tag, or latest)
+#
+#   kubectl apply -k deploy/k8s/overlays/ghcr
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: pleinmalin
+resources:
+  - ../../base
+images:
+  - name: pleinmalin
+    newName: ghcr.io/shokohsc/pleinmalin
+    newTag: latest

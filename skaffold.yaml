@@ -1,0 +1,60 @@
+apiVersion: skaffold/v4beta14
+kind: Config
+metadata:
+  name: pleinmalin
+
+build:
+  # inputDigest changes the tag whenever the sources change, so uncommitted
+  # edits still trigger a rollout during `skaffold dev`.
+  tagPolicy:
+    inputDigest: {}
+  artifacts:
+    - image: pleinmalin
+      context: .
+      docker:
+        dockerfile: Dockerfile
+  local:
+    useBuildkit: true
+
+manifests:
+  kustomize:
+    paths:
+      - deploy/k8s/overlays/local
+
+deploy:
+  kubectl: {}
+
+profiles:
+  # `skaffold dev` activates this profile: a development image with air and a
+  # Vite build watcher, plus source sync so Go and Vue changes apply without a
+  # full rebuild. Changes to go.mod/go.sum still need a `skaffold dev` reload.
+  - name: dev
+    activation:
+      - command: dev
+    build:
+      artifacts:
+        - image: pleinmalin
+          context: .
+          sync:
+            manual:
+              - src: "**/*.go"
+                dest: /src
+              - src: "web/src/**/*"
+                dest: /src
+              - src: "web/index.html"
+                dest: /src
+              - src: "web/public/**/*"
+                dest: /src
+              - src: "web/vite.config.ts"
+                dest: /src
+              - src: "web/tsconfig.json"
+                dest: /src
+          docker:
+            dockerfile: Dockerfile.dev
+
+portForward:
+  - resourceType: service
+    resourceName: pleinmalin
+    namespace: pleinmalin
+    port: 80
+    localPort: 8080

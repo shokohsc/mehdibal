@@ -1,0 +1,25 @@
+# syntax=docker/dockerfile:1
+
+# Development image used by `skaffold dev` (see skaffold.yaml).
+# air rebuilds/restarts the Go server, and Vite rebuilds the SPA on change.
+FROM golang:1.25-alpine
+
+RUN apk add --no-cache nodejs npm git
+RUN go install github.com/air-verse/air@latest
+
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
+
+COPY . .
+
+WORKDIR /src/web
+RUN npm ci
+
+WORKDIR /src
+ENV ADDR=:8080 \
+    WEB_DIR=/src/web/dist
+
+# Build the SPA once so the API can serve it immediately, then keep rebuilding
+# it in the background while air watches the Go sources.
+CMD ["sh", "-c", "cd /src/web && npm run build && (npm run build -- --watch >/tmp/vite.log 2>&1 &) && cd /src && exec air -c .air.toml"]

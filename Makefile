@@ -1,15 +1,17 @@
 SHELL := /bin/sh
 BINARY := bin/pleinmalin
+SKAFFOLD := skaffold
+SKAFFOLD_ARGS ?=
 
 ifneq (,$(wildcard .env))
 include .env
 export
 endif
 
-.PHONY: help dev dev-api dev-web build web-build go-build test test-go test-web check fmt vet typecheck node-check docker run clean
+.PHONY: help dev dev-api dev-web build web-build go-build test test-go test-web check fmt vet typecheck node-check docker run skaffold-dev skaffold-run skaffold-delete k8s-deploy k8s-deploy-ghcr k8s-delete clean
 
 help: ## Show available targets
-	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-12s %s\n", $$1, $$2}'
+	@grep -E '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-18s %s\n", $$1, $$2}'
 
 dev: ## Run the API and the Vite dev server together
 	@$(MAKE) -j2 dev-api dev-web
@@ -55,6 +57,24 @@ docker: ## Build the production container image
 
 run: ## Run the built binary (expects .env)
 	./$(BINARY)
+
+skaffold-dev: ## Watch sources and redeploy to the current cluster
+	$(SKAFFOLD) dev $(SKAFFOLD_ARGS)
+
+skaffold-run: ## Build and deploy once to the current cluster
+	$(SKAFFOLD) run $(SKAFFOLD_ARGS)
+
+skaffold-delete: ## Remove the Skaffold deployment from the cluster
+	$(SKAFFOLD) delete $(SKAFFOLD_ARGS)
+
+k8s-deploy: ## Apply the local Kustomize overlay
+	kubectl apply -k deploy/k8s/overlays/local
+
+k8s-deploy-ghcr: ## Apply the GHCR image overlay
+	kubectl apply -k deploy/k8s/overlays/ghcr
+
+k8s-delete: ## Delete the Kubernetes resources and namespace
+	kubectl delete namespace pleinmalin --ignore-not-found
 
 clean: ## Remove build output
 	rm -rf bin web/dist

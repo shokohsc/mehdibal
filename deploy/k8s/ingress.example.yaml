@@ -1,0 +1,37 @@
+# Optional external access. This file is intentionally NOT part of Skaffold's
+# manifest list: copy it, set your host name and TLS secret, then apply it
+# yourself:
+#
+#   kubectl apply -f deploy/k8s/ingress.example.yaml
+#
+# On clusters that use Gateway API (like the reference project), replace this
+# Ingress with an HTTPRoute whose backendRef is the `pleinmalin` Service on
+# port 80.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: pleinmalin
+  namespace: pleinmalin
+  labels:
+    app: pleinmalin
+    component: app
+  annotations:
+    # cert-manager.io/cluster-issuer: letsencrypt-prod
+    {}
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: pleinmalin.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: pleinmalin
+                port:
+                  name: http
+  tls:
+    - hosts:
+        - pleinmalin.example.com
+      secretName: pleinmalin-tls

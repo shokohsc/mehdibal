@@ -1,6 +1,9 @@
 .git
 .github
 bin
+tmp
+deploy
+skaffold.yaml
 web/node_modules
 web/dist
 *.log
